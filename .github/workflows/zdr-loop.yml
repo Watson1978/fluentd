@@ -1,0 +1,42 @@
+# Temporary workflow to reproduce the flaky zero_downtime_restart test on macOS.
+name: zdr-loop
+
+on:
+  push:
+    branches: [tmp-zdr-loop-613]
+
+permissions: read-all
+
+jobs:
+  loop:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        ruby-version: ['3.2']
+        shard: [1, 2, 3, 4]
+    env:
+      RUBYOPT: "--disable-frozen_string_literal"
+    name: zdr Ruby ${{ matrix.ruby-version }} shard ${{ matrix.shard }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up Ruby
+        uses: ruby/setup-ruby@145243922b4465b78e04dd66294782c7de45901f # v1.345.0
+        with:
+          ruby-version: ${{ matrix.ruby-version }}
+      - name: Install dependencies
+        run: bundle install
+      - name: Loop the zero_downtime_restart test
+        run: |
+          mkdir -p zdr
+          for i in $(seq 1 60); do sh zdr-tools/run_once.sh $i zdr; done | tee zdr/summary.txt
+          echo "failed runs:"
+          grep -v " rc=0 " zdr/summary.txt || true
+      - name: Upload the dumps
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: zdr-ruby${{ matrix.ruby-version }}-shard${{ matrix.shard }}
+          path: zdr/
+          retention-days: 7

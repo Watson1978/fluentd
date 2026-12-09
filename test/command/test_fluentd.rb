@@ -1411,6 +1411,7 @@ CONF
       cmdline = create_cmdline(conf_path)
 
       stdio_buf = ""
+      @zdr_stdio_buf = stdio_buf
       execute_command(cmdline) do |pid, stdout|
         begin
           # Keep an incomplete trailing line across reads. A single read can end
@@ -1535,6 +1536,12 @@ CONF
         end
       end
 
+      missing = %w[udp tcp syslog].to_h { |t| [t, (0..499).to_a - records_by_type[t]] }
+      if missing.values.any?(&:any?)
+        dump = File.join(ENV.fetch("ZDR_DUMP_DIR", "/tmp"), "zdr-#{Process.pid}-#{Time.now.to_i}.log")
+        File.write(dump, "missing=#{missing.inspect}\n" + @zdr_stdio_buf.to_s)
+        puts "ZDR_DUMP #{dump} missing=#{missing.inspect}"
+      end
       assert_equal(
         [(0..499).to_a, (0..499).to_a, (0..499).to_a],
         [
