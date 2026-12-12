@@ -1,0 +1,48 @@
+# Temporary workflow to find why Start-Service fluentdwinsvc sometimes fails on CI (card 612).
+name: winsvc-loop
+
+on:
+  push:
+    branches: [tmp-winsvc-loop-612]
+  workflow_dispatch:
+
+permissions: read-all
+
+jobs:
+  loop:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        ruby-version: ['3.3', '3.4', '4.0']
+        attempt: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
+    name: winsvc Ruby ${{ matrix.ruby-version }} attempt ${{ matrix.attempt }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up Ruby
+        uses: ruby/setup-ruby@145243922b4465b78e04dd66294782c7de45901f # v1.345.0
+        with:
+          ruby-version: ${{ matrix.ruby-version }}
+      - name: Install dependencies
+        run: |
+          bundle install
+          rake install
+      - name: Loop the Windows service start
+        env:
+          LOOP_RUBY: ${{ matrix.ruby-version }}
+          LOOP_ATTEMPT: ${{ matrix.attempt }}
+        run: test\scripts\windows_service_loop.ps1 -Iterations 6
+      - name: Collect the logs
+        if: always()
+        run: |
+          New-Item -ItemType Directory -Force -Path winsvc-out | Out-Null
+          Copy-Item winsvc-trace.log winsvc-out -ErrorAction SilentlyContinue
+          Copy-Item fluentd.log winsvc-out -ErrorAction SilentlyContinue
+      - name: Upload the logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: winsvc-ruby${{ matrix.ruby-version }}-attempt${{ matrix.attempt }}
+          path: winsvc-out/
+          retention-days: 7

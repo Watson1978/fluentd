@@ -15,12 +15,30 @@
 #
 
 begin
+  # Temporary trace for card 612.
+  WINSVC_TRACE_PATH = File.expand_path("../../winsvc-trace.log", __dir__)
+  def winsvc_trace(msg)
+    File.open(WINSVC_TRACE_PATH, "a") {|f| f.puts("#{Time.now.utc.strftime('%Y-%m-%dT%H:%M:%S.%L')} pid=#{Process.pid} #{msg}") }
+  rescue Exception
+  end
+  winsvc_trace("process start ruby=#{RUBY_VERSION} argv=#{ARGV.inspect}")
+  $winsvc_service_main_reached = false
+  Thread.new do
+    started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    [10, 30, 60, 100].each do |sec|
+      sleep([started + sec - Process.clock_gettime(Process::CLOCK_MONOTONIC), 0].max)
+      break if $winsvc_service_main_reached
+      dump = Thread.list.map {|t| "  #{t.inspect}\n    " + (t.backtrace || []).first(40).join("\n    ") }.join("\n")
+      winsvc_trace("watchdog #{sec}s: service_main not reached\n#{dump}")
+    end
+  end
 
   require 'optparse'
   require 'win32/daemon'
   require 'win32/event'
   require 'win32/registry'
   require 'serverengine'
+  winsvc_trace("required")
 
   include Win32
 
@@ -57,8 +75,15 @@ begin
       @service_name = service_name
     end
 
+    def service_init
+      winsvc_trace("service_init")
+    end
+
     def service_main
+      $winsvc_service_main_reached = true
+      winsvc_trace("service_main")
       @pid = service_main_start(@service_name)
+      winsvc_trace("spawned supervisor pid=#{@pid}")
       begin
         loop do
           sleep 5
@@ -73,6 +98,7 @@ begin
     end
 
     def service_stop
+      winsvc_trace("service_stop")
       wait_supervisor_finished if @pid > 0
     end
 
@@ -123,8 +149,11 @@ begin
     end
   end
 
+  winsvc_trace("calling mainloop")
   FluentdService.new(opts[:service_name]).mainloop
+  winsvc_trace("mainloop returned")
 
 rescue Exception => err
+  winsvc_trace("exception #{err.class}: #{err.message}\n  " + (err.backtrace || []).join("\n  ")) if defined?(winsvc_trace)
   raise
 end
