@@ -16,8 +16,8 @@ jobs:
       fail-fast: false
       matrix:
         ruby-version: ['3.3', '3.4', '4.0']
-        variant: ['gemfile-fork', 'gem-install-fork']
-        attempt: [1, 2]
+        variant: ['workflow-only-fork']
+        attempt: [1, 2, 3]
     name: winsvc Ruby ${{ matrix.ruby-version }} ${{ matrix.variant }} attempt ${{ matrix.attempt }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -25,11 +25,12 @@ jobs:
         uses: ruby/setup-ruby@145243922b4465b78e04dd66294782c7de45901f # v1.345.0
         with:
           ruby-version: ${{ matrix.ruby-version }}
-      - name: Install the forked win32-service as a gem
-        if: matrix.variant == 'gem-install-fork'
+      - name: Install the win32-service that fluent-package bundles
         run: |
-          git clone --depth 1 -b fluent-package https://github.com/fluent-plugins-nursery/win32-service "$env:RUNNER_TEMP\win32-service"
+          git init "$env:RUNNER_TEMP\win32-service"
           Push-Location "$env:RUNNER_TEMP\win32-service"
+          git fetch --depth 1 https://github.com/fluent-plugins-nursery/win32-service.git cfcc2007b3843127329d6a7307a62a927a714327
+          git checkout -q FETCH_HEAD
           gem build win32-service.gemspec
           gem install (Get-ChildItem win32-service-*.gem).FullName
           Pop-Location
@@ -40,6 +41,7 @@ jobs:
       - name: Show the installed win32-service
         run: |
           gem list win32-service
+          ruby -e "require 'win32/daemon'; puts 'plain ruby ThreadProc defined: ' + Win32::Daemon.const_defined?(:ThreadProc).to_s"
           bundle exec ruby -e "require 'win32/daemon'; puts 'bundle exec: ' + Gem.loaded_specs['win32-service'].full_gem_path"
           ruby -e "require 'win32/daemon'; puts 'plain ruby: ' + Gem.loaded_specs['win32-service'].full_gem_path"
       - name: Loop the Windows service start
