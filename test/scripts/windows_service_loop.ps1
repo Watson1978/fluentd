@@ -12,7 +12,7 @@ New-Item -ItemType Directory -Force -Path $out | Out-Null
 $summary = Join-Path $out "summary.txt"
 $conf = (Resolve-Path fluent.conf).Path
 $log = Join-Path $root "fluentd.log"
-$label = "ruby=$env:LOOP_RUBY attempt=$env:LOOP_ATTEMPT"
+$label = "ruby=$env:LOOP_RUBY variant=$env:LOOP_VARIANT attempt=$env:LOOP_ATTEMPT"
 
 function Write-Diag([string]$name, [datetime]$since) {
   $f = Join-Path $out "diag-$name.txt"

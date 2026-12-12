@@ -39,6 +39,15 @@ begin
   require 'win32/registry'
   require 'serverengine'
   winsvc_trace("required")
+  if File.exist?(File.expand_path("../../winsvc-blocking-wait", __dir__))
+    module Windows
+      module ServiceFunctions
+        ffi_lib :kernel32
+        attach_pfunc :WaitForMultipleObjects, %i{dword ptr int dword}, :dword, blocking: true
+      end
+    end
+    winsvc_trace("WaitForMultipleObjects is blocking")
+  end
 
   include Win32
 

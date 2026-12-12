@@ -16,8 +16,9 @@ jobs:
       fail-fast: false
       matrix:
         ruby-version: ['3.3', '3.4', '4.0']
-        attempt: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
-    name: winsvc Ruby ${{ matrix.ruby-version }} attempt ${{ matrix.attempt }}
+        variant: ['as-is', 'blocking']
+        attempt: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    name: winsvc Ruby ${{ matrix.ruby-version }} ${{ matrix.variant }} attempt ${{ matrix.attempt }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Set up Ruby
@@ -28,8 +29,12 @@ jobs:
         run: |
           bundle install
           rake install
+      - name: Make WaitForMultipleObjects blocking in winsvc.rb
+        if: matrix.variant == 'blocking'
+        run: New-Item -ItemType File -Path winsvc-blocking-wait | Out-Null
       - name: Loop the Windows service start
         env:
+          LOOP_VARIANT: ${{ matrix.variant }}
           LOOP_RUBY: ${{ matrix.ruby-version }}
           LOOP_ATTEMPT: ${{ matrix.attempt }}
         run: test\scripts\windows_service_loop.ps1 -Iterations 6
@@ -43,6 +48,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: winsvc-ruby${{ matrix.ruby-version }}-attempt${{ matrix.attempt }}
+          name: winsvc-ruby${{ matrix.ruby-version }}-${{ matrix.variant }}-attempt${{ matrix.attempt }}
           path: winsvc-out/
           retention-days: 7
