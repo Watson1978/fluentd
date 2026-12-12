@@ -16,7 +16,7 @@ jobs:
       fail-fast: false
       matrix:
         ruby-version: ['3.3', '3.4', '4.0']
-        variant: ['fork-ignore-deps']
+        variant: ['both-forks']
         attempt: [1, 2, 3]
     name: winsvc Ruby ${{ matrix.ruby-version }} ${{ matrix.variant }} attempt ${{ matrix.attempt }}
     steps:
@@ -25,15 +25,20 @@ jobs:
         uses: ruby/setup-ruby@145243922b4465b78e04dd66294782c7de45901f # v1.345.0
         with:
           ruby-version: ${{ matrix.ruby-version }}
-      - name: Install the win32-service that fluent-package bundles
+      - name: Install the forked gems that fluent-package bundles
         run: |
-          git init "$env:RUNNER_TEMP\win32-service"
-          Push-Location "$env:RUNNER_TEMP\win32-service"
-          git fetch --depth 1 https://github.com/fluent-plugins-nursery/win32-service.git cfcc2007b3843127329d6a7307a62a927a714327
-          git checkout -q FETCH_HEAD
-          gem build win32-service.gemspec
-          gem install --ignore-dependencies (Get-ChildItem win32-service-*.gem).FullName
-          Pop-Location
+          foreach ($gem in @(
+              @{name = "ffi-win32-extensions"; rev = "a549365f60c06635bd9b14dd961db118721a2aec"},
+              @{name = "win32-service"; rev = "cfcc2007b3843127329d6a7307a62a927a714327"})) {
+            $dir = Join-Path $env:RUNNER_TEMP $gem.name
+            git init $dir
+            Push-Location $dir
+            git fetch --depth 1 "https://github.com/fluent-plugins-nursery/$($gem.name).git" $gem.rev
+            git checkout -q FETCH_HEAD
+            gem build "$($gem.name).gemspec"
+            gem install (Get-ChildItem "$($gem.name)-*.gem").FullName
+            Pop-Location
+          }
       - name: Install dependencies
         run: |
           bundle install
@@ -42,6 +47,7 @@ jobs:
         run: |
           gem list win32-service
           gem list "^ffi"
+          ruby -e "require 'win32/daemon'; require 'win32/event'; puts 'plain ruby: ' + %w[win32-service ffi-win32-extensions ffi].map {|n| n + ' ' + Gem.loaded_specs[n].full_gem_path }.join(', ')"
           ruby -e "require 'win32/daemon'; puts 'plain ruby ThreadProc defined: ' + Win32::Daemon.const_defined?(:ThreadProc).to_s"
           bundle exec ruby -e "require 'win32/daemon'; puts 'bundle exec: ' + Gem.loaded_specs['win32-service'].full_gem_path"
           ruby -e "require 'win32/daemon'; puts 'plain ruby: ' + Gem.loaded_specs['win32-service'].full_gem_path"
