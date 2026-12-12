@@ -38,7 +38,7 @@ begin
   require 'win32/event'
   require 'win32/registry'
   require 'serverengine'
-  winsvc_trace("required")
+  winsvc_trace("required win32-service=#{Gem.loaded_specs['win32-service']&.full_gem_path} daemon=#{$LOADED_FEATURES.grep(%r{win32/daemon}).inspect} thread_proc=#{Win32::Daemon.const_defined?(:ThreadProc)}")
   if File.exist?(File.expand_path("../../winsvc-blocking-wait", __dir__))
     module Windows
       module ServiceFunctions

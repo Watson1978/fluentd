@@ -16,8 +16,8 @@ jobs:
       fail-fast: false
       matrix:
         ruby-version: ['3.3', '3.4', '4.0']
-        variant: ['as-is', 'blocking']
-        attempt: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+        variant: ['gemfile-fork', 'gem-install-fork']
+        attempt: [1, 2]
     name: winsvc Ruby ${{ matrix.ruby-version }} ${{ matrix.variant }} attempt ${{ matrix.attempt }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -25,13 +25,23 @@ jobs:
         uses: ruby/setup-ruby@145243922b4465b78e04dd66294782c7de45901f # v1.345.0
         with:
           ruby-version: ${{ matrix.ruby-version }}
+      - name: Install the forked win32-service as a gem
+        if: matrix.variant == 'gem-install-fork'
+        run: |
+          git clone --depth 1 -b fluent-package https://github.com/fluent-plugins-nursery/win32-service "$env:RUNNER_TEMP\win32-service"
+          Push-Location "$env:RUNNER_TEMP\win32-service"
+          gem build win32-service.gemspec
+          gem install (Get-ChildItem win32-service-*.gem).FullName
+          Pop-Location
       - name: Install dependencies
         run: |
           bundle install
           rake install
-      - name: Make WaitForMultipleObjects blocking in winsvc.rb
-        if: matrix.variant == 'blocking'
-        run: New-Item -ItemType File -Path winsvc-blocking-wait | Out-Null
+      - name: Show the installed win32-service
+        run: |
+          gem list win32-service
+          bundle exec ruby -e "require 'win32/daemon'; puts 'bundle exec: ' + Gem.loaded_specs['win32-service'].full_gem_path"
+          ruby -e "require 'win32/daemon'; puts 'plain ruby: ' + Gem.loaded_specs['win32-service'].full_gem_path"
       - name: Loop the Windows service start
         env:
           LOOP_VARIANT: ${{ matrix.variant }}
