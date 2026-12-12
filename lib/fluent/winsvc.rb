@@ -71,7 +71,9 @@ begin
     ruby_path = ServerEngine.ruby_bin_path
     rubybin_dir = ruby_path[0, ruby_path.rindex("/")]
     opt = read_fluentdopt(service_name)
-    Process.spawn("\"#{rubybin_dir}/ruby.exe\" \"#{rubybin_dir}/fluentd\" #{opt} -x #{service_name}")
+    # Temporary for card 612: keep the output of the supervisor.
+    out = File.expand_path("../../supervisor-#{Time.now.utc.strftime('%H%M%S%L')}.log", __dir__)
+    Process.spawn("\"#{rubybin_dir}/ruby.exe\" \"#{rubybin_dir}/fluentd\" #{opt} -x #{service_name}", out: out, err: [:child, :out])
   end
 
   class FluentdService < Daemon

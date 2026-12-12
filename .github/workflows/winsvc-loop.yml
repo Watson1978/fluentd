@@ -16,8 +16,8 @@ jobs:
       fail-fast: false
       matrix:
         ruby-version: ['3.3', '3.4', '4.0']
-        variant: ['both-forks']
-        attempt: [1, 2, 3]
+        variant: ['both-forks', 'service-only']
+        attempt: [1, 2, 3, 4, 5]
     name: winsvc Ruby ${{ matrix.ruby-version }} ${{ matrix.variant }} attempt ${{ matrix.attempt }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -26,17 +26,24 @@ jobs:
         with:
           ruby-version: ${{ matrix.ruby-version }}
       - name: Install the forked gems that fluent-package bundles
+        env:
+          LOOP_VARIANT: ${{ matrix.variant }}
         run: |
           foreach ($gem in @(
               @{name = "ffi-win32-extensions"; rev = "a549365f60c06635bd9b14dd961db118721a2aec"},
               @{name = "win32-service"; rev = "cfcc2007b3843127329d6a7307a62a927a714327"})) {
+            if ($env:LOOP_VARIANT -eq "service-only" -and $gem.name -eq "ffi-win32-extensions") { continue }
             $dir = Join-Path $env:RUNNER_TEMP $gem.name
             git init $dir
             Push-Location $dir
             git fetch --depth 1 "https://github.com/fluent-plugins-nursery/$($gem.name).git" $gem.rev
             git checkout -q FETCH_HEAD
             gem build "$($gem.name).gemspec"
-            gem install (Get-ChildItem "$($gem.name)-*.gem").FullName
+            if ($env:LOOP_VARIANT -eq "service-only") {
+              gem install --ignore-dependencies (Get-ChildItem "$($gem.name)-*.gem").FullName
+            } else {
+              gem install (Get-ChildItem "$($gem.name)-*.gem").FullName
+            }
             Pop-Location
           }
       - name: Install dependencies
@@ -63,6 +70,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path winsvc-out | Out-Null
           Copy-Item winsvc-trace.log winsvc-out -ErrorAction SilentlyContinue
           Copy-Item fluentd.log winsvc-out -ErrorAction SilentlyContinue
+          Copy-Item supervisor-*.log winsvc-out -ErrorAction SilentlyContinue
       - name: Upload the logs
         if: always()
         uses: actions/upload-artifact@v4
